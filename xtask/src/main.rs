@@ -73,6 +73,7 @@ fn metadata() -> Result<serde_json::Value, String> {
     if !out.status.success() {
         return Err(format!("cargo metadata failed:\n{}", String::from_utf8_lossy(&out.stderr)));
     }
+
     serde_json::from_slice(&out.stdout).map_err(|e| format!("cargo metadata: bad JSON: {e}"))
 }
 
@@ -131,6 +132,7 @@ fn cmd_wasm() -> Result<(), String> {
             println!("skip: {pkg} (not a workspace member yet)");
             continue;
         }
+
         // One package per invocation, so no crate passes only thanks to features another enables.
         let mut c = cargo();
         c.args(["check", "--target", "wasm32-unknown-unknown", "-p", pkg]);
@@ -155,13 +157,20 @@ fn cmd_ci() -> Result<(), String> {
     };
     type Step = (&'static str, Box<dyn Fn() -> Result<(), String>>);
     // Reject invalid dependency layering before spending time compiling and running the workspace.
-    let steps: Vec<Step> = vec![
+    let mut steps: Vec<Step> = vec![
         ("fmt", Box::new(cargo_step(&["fmt", "--all", "--", "--check"]))),
         ("layers", Box::new(cmd_layers)),
         ("clippy", Box::new(cargo_step(&["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"]))),
         ("test", Box::new(cargo_step(&["test", "--workspace"]))),
-        ("wasm", Box::new(cmd_wasm)),
     ];
+    // The check compiles for wasm32 and gives the same answer on any host, so the non-Windows legs
+    // cover it and the slower Windows leg skips it. A skipped step is not in the list, so the
+    // summary never reports it as ok.
+    if cfg!(windows) {
+        eprintln!("ci: wasm check not run on Windows (the other hosts cover it)");
+    } else {
+        steps.push(("wasm", Box::new(cmd_wasm)));
+    }
     for (i, (name, step)) in steps.iter().enumerate() {
         eprintln!("\n=== ci: {name} ===");
         if let Err(e) = step() {
