@@ -182,6 +182,11 @@ ditto -c -k --keepParent "$CLI_DIR" "$CLI_ZIP"
 # Gatekeeper looks the notarization up online when a quarantined copy first runs.
 if [[ "$NOTARIZE" = 1 ]]; then notarize "$CLI_ZIP"; fi
 
-"$WORK/bin/texturecraft-cli" --version
+HOST_ARCH="$(uname -m)"
+if [[ "$ARCH" = universal || ( "$ARCH" = aarch64 && "$HOST_ARCH" = arm64 ) || ( "$ARCH" = x86_64 && "$HOST_ARCH" = x86_64 ) ]]; then
+  "$WORK/bin/texturecraft-cli" --version
+else
+  echo "==> skipping texturecraft-cli --version (cannot execute $ARCH binary on $HOST_ARCH host)"
+fi
 echo "==> done (check the artifacts as shipped with packaging/macos/verify.sh --arch $ARCH)"
 ls -lh "$DMG" "$CLI_ZIP"
